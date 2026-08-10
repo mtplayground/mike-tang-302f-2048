@@ -7,7 +7,8 @@
     "dev": "vite --host 0.0.0.0 --port 8080",
     "build": "tsc && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 8080",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "verify": "npm run test && npm run build"
   },
   "devDependencies": {
     "tsx": "^4.20.6",
