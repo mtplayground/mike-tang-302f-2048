@@ -1,67 +1,31 @@
-# Architecture plan for 2048 implementation
+# Architecture plan: verification and stabilization
 
-## Product scope
+## Current module structure
 
-Build a browser-based 2048 game, using the product name and player-facing copy from the implementation issues. Keep the first screen as the playable game, not a marketing page.
+- `src/game/state.ts` owns the 4×4 row-major board model, score state, random initial tiles, win acknowledgement, and game-over selectors.
+- `src/game/move.ts` is the pure directional slide/merge/spawn engine. It returns the updated board, merge score delta, movement metadata, and optional spawn metadata.
+- `src/input/keyboard.ts` and `src/input/touch.ts` translate browser input into the shared `Direction` action.
+- `src/storage/bestScore.ts` is the safe localStorage adapter for the device-local high score.
+- `src/components/` renders the board, positioned tiles, score header, and win/game-over overlays. `src/main.ts` composes these modules and performs each move/render cycle.
+- `src/styles.css` contains the responsive board layout, warm tile palette, and tile slide/merge/spawn animations.
+- `tests/` uses Node's test runner with `tsx` for deterministic logic, input, storage, flow, and build-config coverage. Vite owns the static build in `vite.config.ts`.
 
-## Proposed project shape
+## Shared design decisions
 
-The repository is currently empty apart from the README, so the first implementation issue should choose a small static frontend stack. A Vite app with TypeScript is a good fit because the game is client-only, animation-heavy, and easy to self-host as static assets.
+- Keep game transitions pure below `src/main.ts`; inject a `RandomSource` in tests so moves and spawns are deterministic.
+- Treat `GameState` plus `MoveWithSpawnResult` as the shared contract between gameplay, score updates, overlays, and animation rendering.
+- Keep keyboard and swipe paths routed through the same `move(direction)` callback, with overlays as the sole input-disable condition.
+- Keep best-score persistence client-only through localStorage; this static app has no authentication, API, database, or protected routes.
+- Treat movement metadata as the animation contract: source and destination positions drive slides, while merged/spawned flags select the visual effects.
 
-Recommended layout:
+## Issue sequence
 
-- `src/main.tsx` or `src/main.ts`: application entry point.
-- `src/App.tsx`: top-level game composition, header, board, overlays, and restart/continue actions.
-- `src/game/types.ts`: shared types such as `Direction`, `CellIndex`, `Tile`, `Board`, `GameStatus`, `MoveResult`, and `GameState`.
-- `src/game/state.ts`: initial game creation, restart, score updates, win/game-over state transitions, and best-score integration boundary.
-- `src/game/move.ts`: pure slide/merge implementation for all four directions, returning the next board, score delta, movement metadata, and merge metadata.
-- `src/game/spawn.ts`: empty-cell selection and classic 2/4 spawn odds.
-- `src/game/selectors.ts`: pure helpers for win detection, available moves, full-board checks, and display ordering.
-- `src/storage/bestScore.ts`: localStorage read/write wrapper with safe fallback when storage is unavailable.
-- `src/input/keyboard.ts` and `src/input/touch.ts`: reusable input handlers that translate user input into `Direction`.
-- `src/components/Board.tsx`: 4x4 grid surface and cell background rendering.
-- `src/components/Tile.tsx`: tile value rendering, colors, positioning, and animation classes/data attributes.
-- `src/components/Header.tsx`: current score, best score, and restart control.
-- `src/components/Overlay.tsx`: win and game-over modal-style overlays.
-- `src/styles.css` or scoped CSS modules: responsive layout, tile palette, board sizing, and animations.
-- `tests/` or `e2e/`: Playwright tests for full flow, responsive behavior, keyboard input, and touch simulation.
+1. Issue #35 is the verification baseline. Run `npm test` and `npm run build`; if either fails, diagnose the owning module, add or adjust a focused regression test where appropriate, fix the source, then rerun both commands until clean.
+2. Issue #36 depends on #35. Use the deployed URL and a real browser to validate the full player loop at desktop and phone-sized viewports: initial tiles, arrow moves, swipe moves, merges/score, localStorage best score across reload, win/continue, game over/restart, animations, and responsive layout.
+3. Any live-play defect found in #36 is fixed at its lowest responsible layer (`state`/`move`, input adapter, component, storage adapter, or CSS), covered by a deterministic automated regression where practical, then retested locally and on the deployed app.
 
-## Shared model decisions
+## Verification strategy
 
-- Represent the board as exactly 16 cells indexed row-major from 0 to 15.
-- Store tile values as numbers and empty cells as `null`; UI tile identity should use stable tile ids once animations are introduced.
-- Keep slide/merge logic pure and deterministic except for spawn selection. This makes Issues #2, #3, #4, #5, #7, and #8 unit-testable.
-- Inject randomness into spawn helpers where possible so tests can force exact boards and spawned values.
-- Return movement metadata from move logic early, even before animations exist, so Issues #12 and #13 do not require rewriting the game engine.
-- Treat overlays as state in the game model: `playing`, `won_pending_ack`, `won_continuing`, and `game_over`.
-- Keyboard and touch handlers should call the same `move(direction)` action and should be disabled only when the active overlay requires it.
-- Persist only the best score in localStorage; current game state persistence is out of scope unless a later issue asks for it.
-
-## Issue dependencies and implementation order
-
-1. Issue #1 establishes board, tile rendering, and base styling.
-2. Issue #2 adds the core state model and initial two-tile spawn.
-3. Issue #3 implements pure slide/merge logic, which unlocks most gameplay.
-4. Issue #4 adds post-move spawning only when a board changes.
-5. Issue #5 adds current score updates from merge results.
-6. Issue #6 persists and displays best score.
-7. Issues #7 and #8 add terminal/overlay states using selectors from the model.
-8. Issues #9 and #10 wire keyboard and touch input into the same move action.
-9. Issue #11 applies the classic warm tile color progression.
-10. Issues #12 and #13 use movement/spawn metadata for slide, merge-pop, and spawn animations.
-11. Issue #14 tightens responsive behavior across desktop and mobile.
-12. Issues #15 and #16 verify complete flow, cross-input behavior, animation stability, and responsive layouts.
-13. Issue #17 finalizes static build output and deployment configuration.
-
-## Testing strategy
-
-- Add unit tests around `game/move.ts`, `game/spawn.ts`, and selectors as soon as those modules exist.
-- Cover merge edge cases explicitly: `[2,2,2,0]`, `[2,2,2,2]`, `[4,4,4,0]`, blocked moves, and no-op moves.
-- Use Playwright for full-game flow after UI and input exist, with deterministic hooks or seeded randomness if practical.
-- Keep deployment verification static-build focused: clean install, production build, and asset loading under a non-root public host.
-
-## Deployment notes
-
-- Prefer static hosting for the finished 2048 game.
-- If a server is later added, derive public origin from `X-Forwarded-Host` and `X-Forwarded-Proto`, not the raw `Host` header.
-- Do not origin-gate static assets; Vite-style asset loading must work through the reverse proxy.
+- Automated baseline: `npm test` exercises pure game logic, scoring, input adapters, localStorage fallbacks, full flow, and responsive/animation CSS assertions; `npm run build` validates TypeScript and portable static output.
+- Live validation: use Playwright against the deployment, capture console/network errors and screenshots, send real keyboard/touch input, inspect score and tile DOM state, reload to validate best score, and check desktop/mobile computed layout.
+- Overlay scenarios should be made reproducible through pure-state test fixtures; browser validation confirms the user-visible behavior and animation lifecycle rather than depending on a randomly reached 2048 board.
