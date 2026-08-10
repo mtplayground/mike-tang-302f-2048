@@ -10,11 +10,13 @@ export default defineConfig({
   },
   preview: {
     host: "0.0.0.0",
+    allowedHosts: true,
     port: 8080,
     strictPort: true,
   },
   server: {
     host: "0.0.0.0",
+    allowedHosts: true,
     port: 8080,
     strictPort: true,
   },
