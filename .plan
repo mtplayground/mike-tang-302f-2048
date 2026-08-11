@@ -1,31 +1,21 @@
-# Architecture plan: verification and stabilization
+# Architecture plan: game-title consistency
 
 ## Current module structure
 
-- `src/game/state.ts` owns the 4×4 row-major board model, score state, random initial tiles, win acknowledgement, and game-over selectors.
-- `src/game/move.ts` is the pure directional slide/merge/spawn engine. It returns the updated board, merge score delta, movement metadata, and optional spawn metadata.
-- `src/input/keyboard.ts` and `src/input/touch.ts` translate browser input into the shared `Direction` action.
-- `src/storage/bestScore.ts` is the safe localStorage adapter for the device-local high score.
-- `src/components/` renders the board, positioned tiles, score header, and win/game-over overlays. `src/main.ts` composes these modules and performs each move/render cycle.
-- `src/styles.css` contains the responsive board layout, warm tile palette, and tile slide/merge/spawn animations.
-- `tests/` uses Node's test runner with `tsx` for deterministic logic, input, storage, flow, and build-config coverage. Vite owns the static build in `vite.config.ts`.
+- `src/components/Header.ts` creates the visible game header and owns the rendered title string.
+- `index.html` owns the document metadata, including the browser-tab title.
+- `src/main.ts` composes the header, board, overlay, input, score, and animation components into the static Vite application.
+- `src/game/`, `src/input/`, and `src/storage/` contain the pure game engine, input adapters, and best-score persistence; they are not affected by a display-name-only change.
+- `tests/` contains deterministic Node tests, including component/config assertions that must reflect the user-visible title.
 
-## Shared design decisions
+## Issue dependency and implementation plan
 
-- Keep game transitions pure below `src/main.ts`; inject a `RandomSource` in tests so moves and spawns are deterministic.
-- Treat `GameState` plus `MoveWithSpawnResult` as the shared contract between gameplay, score updates, overlays, and animation rendering.
-- Keep keyboard and swipe paths routed through the same `move(direction)` callback, with overlays as the sole input-disable condition.
-- Keep best-score persistence client-only through localStorage; this static app has no authentication, API, database, or protected routes.
-- Treat movement metadata as the animation contract: source and destination positions drive slides, while merged/spawned flags select the visual effects.
+1. Issue #39 is self-contained: replace the header's visible title with exactly `2048 Puzzle` and set the document `<title>` to the same text.
+2. Update only tests that assert the old presentation title. Do not rename game rules, the 2048 win condition, tile labels, storage key, or other gameplay references; those retain their domain meaning.
+3. Run `npm test` and `npm run build` after the update to verify the string change is type-safe and the static bundle remains valid.
 
-## Issue sequence
+## Key design decisions
 
-1. Issue #35 is the verification baseline. Run `npm test` and `npm run build`; if either fails, diagnose the owning module, add or adjust a focused regression test where appropriate, fix the source, then rerun both commands until clean.
-2. Issue #36 depends on #35. Use the deployed URL and a real browser to validate the full player loop at desktop and phone-sized viewports: initial tiles, arrow moves, swipe moves, merges/score, localStorage best score across reload, win/continue, game over/restart, animations, and responsive layout.
-3. Any live-play defect found in #36 is fixed at its lowest responsible layer (`state`/`move`, input adapter, component, storage adapter, or CSS), covered by a deterministic automated regression where practical, then retested locally and on the deployed app.
-
-## Verification strategy
-
-- Automated baseline: `npm test` exercises pure game logic, scoring, input adapters, localStorage fallbacks, full flow, and responsive/animation CSS assertions; `npm run build` validates TypeScript and portable static output.
-- Live validation: use Playwright against the deployment, capture console/network errors and screenshots, send real keyboard/touch input, inspect score and tile DOM state, reload to validate best score, and check desktop/mobile computed layout.
-- Overlay scenarios should be made reproducible through pure-state test fixtures; browser validation confirms the user-visible behavior and animation lifecycle rather than depending on a randomly reached 2048 board.
+- Keep presentation naming in the header component and page markup; avoid introducing shared game-engine constants for a static label.
+- The visible header and browser tab must use the identical exact string to prevent naming drift.
+- Preserve all `2048` gameplay terminology where it denotes the game target rather than the product title.
