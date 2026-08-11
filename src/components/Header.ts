@@ -9,7 +9,7 @@ export function createHeader(scores: HeaderScores): HTMLElement {
 
   const title = document.createElement("h1");
   title.className = "game-title";
-  title.textContent = "2048";
+  title.textContent = "2048 Puzzle";
 
   const scoresGroup = document.createElement("div");
   scoresGroup.className = "score-group";
